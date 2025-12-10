@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 
 const PacmanGame = () => {
+  // Canvas reference
+  const canvasRef = useRef(null);
+
   // Audio references
   const audioRefs = useRef({
     wakaSounds: [],
@@ -20,7 +23,7 @@ const PacmanGame = () => {
   // Game constants
   const GHOST_VULNERABLE_DURATION = 8000; // 8 seconds
   const GHOST_VULNERABLE_INTERVAL = 30000; // 30 seconds
-  const FRUIT_INTERVAL = 60000; // 1 minute
+  const FRUIT_INTERVAL = 15000; // 15 seconds (more frequent like arcade)
   const TOTAL_LIVES = 5;
   const GHOST_PEN_RELEASE_TIME = 5000; // 5 seconds
 
@@ -58,17 +61,41 @@ const PacmanGame = () => {
   const [ghostsEaten, setGhostsEaten] = useState(0);
   const [lastWakaTime, setLastWakaTime] = useState(0);
   const [wakaIndex, setWakaIndex] = useState(0);
+  const [floatingScores, setFloatingScores] = useState([]);
 
-  // Fruit types by level
+  // Refs to access latest state without triggering re-renders
+  const dotsRef = useRef(dots);
+  const powerPelletsRef = useRef(powerPellets);
+  const fruitsRef = useRef(fruits);
+  const mazeRef = useRef(maze);
+
+  // Update refs when state changes
+  useEffect(() => {
+    dotsRef.current = dots;
+  }, [dots]);
+
+  useEffect(() => {
+    powerPelletsRef.current = powerPellets;
+  }, [powerPellets]);
+
+  useEffect(() => {
+    fruitsRef.current = fruits;
+  }, [fruits]);
+
+  useEffect(() => {
+    mazeRef.current = maze;
+  }, [maze]);
+
+  // Fruit types by level (with emoji icons)
   const fruitTypes = [
-    { type: 'cherry', points: 100, color: '#FF0000' },
-    { type: 'strawberry', points: 300, color: '#FF0000' },
-    { type: 'orange', points: 500, color: '#FFA500' },
-    { type: 'apple', points: 700, color: '#FF0000' },
-    { type: 'melon', points: 1000, color: '#00FF00' },
-    { type: 'galaxian', points: 2000, color: '#0000FF' },
-    { type: 'bell', points: 3000, color: '#FFFF00' },
-    { type: 'key', points: 5000, color: '#00FFFF' }
+    { type: 'cherry', points: 100, color: '#FF0000', emoji: '🍒' },
+    { type: 'strawberry', points: 300, color: '#FF0000', emoji: '🍓' },
+    { type: 'orange', points: 500, color: '#FFA500', emoji: '🍊' },
+    { type: 'apple', points: 700, color: '#FF0000', emoji: '🍎' },
+    { type: 'melon', points: 1000, color: '#00FF00', emoji: '🍉' },
+    { type: 'galaxian', points: 2000, color: '#0000FF', emoji: '👾' },
+    { type: 'bell', points: 3000, color: '#FFFF00', emoji: '🔔' },
+    { type: 'key', points: 5000, color: '#00FFFF', emoji: '🔑' }
   ];
 
   // Load sound effects
@@ -150,6 +177,7 @@ const PacmanGame = () => {
   };
 
   // Classic Pacman maze layout
+  // Legend: 1=wall, 0=dot, P=power pellet, -=ghost pen gate, (space)=empty (no dot)
   const classicMazeLayout = `
     1111111111111111111111111111
     1000000000000110000000000001
@@ -164,9 +192,9 @@ const PacmanGame = () => {
     1111110111110110111110111111
     1111110110000000000110111111
     1111110110111--1110110111111
-    1111110110100000010110111111
+    1111110110          110111111
     0000000000100000010000000000
-    1111110110100000010110111111
+    1111110110          110111111
     1111110110111111110110111111
     1111110110000000000110111111
     1111110110111111110110111111
@@ -311,23 +339,41 @@ const PacmanGame = () => {
     if (!gameStarted || !gameActive) return;
 
     const fruitInterval = setInterval(() => {
+      // Use refs to access latest state without causing effect to re-run
+      const currentFruits = fruitsRef.current;
+      const currentDots = dotsRef.current;
+      const currentPowerPellets = powerPelletsRef.current;
+      const currentMaze = mazeRef.current;
+
       // Only add fruit if there are fewer than 2 on the board
-      if (fruits.length < 2) {
-        // Find an empty spot for the fruit
-        const emptySpots = [];
+      if (currentFruits.length < 2) {
+        // Find spots where there are dots (amongst the food)
+        const availableSpots = [];
         for (let y = 0; y < GRID_HEIGHT; y++) {
           for (let x = 0; x < GRID_WIDTH; x++) {
-            if (maze[y] && maze[y][x] === 0 &&
-                !dots.some(dot => dot.x === x && dot.y === y) &&
-                !powerPellets.some(pellet => pellet.x === x && pellet.y === y) &&
-                !fruits.some(fruit => fruit.x === x && fruit.y === y)) {
-              emptySpots.push({ x, y });
+            if (currentMaze[y] && currentMaze[y][x] === 0 &&
+                currentDots.some(dot => dot.x === x && dot.y === y) &&
+                !currentFruits.some(fruit => fruit.x === x && fruit.y === y)) {
+              availableSpots.push({ x, y });
             }
           }
         }
 
-        if (emptySpots.length > 0) {
-          const randomSpot = emptySpots[Math.floor(Math.random() * emptySpots.length)];
+        // If no dots available, use any empty space
+        if (availableSpots.length === 0) {
+          for (let y = 0; y < GRID_HEIGHT; y++) {
+            for (let x = 0; x < GRID_WIDTH; x++) {
+              if (currentMaze[y] && currentMaze[y][x] === 0 &&
+                  !currentPowerPellets.some(pellet => pellet.x === x && pellet.y === y) &&
+                  !currentFruits.some(fruit => fruit.x === x && fruit.y === y)) {
+                availableSpots.push({ x, y });
+              }
+            }
+          }
+        }
+
+        if (availableSpots.length > 0) {
+          const randomSpot = availableSpots[Math.floor(Math.random() * availableSpots.length)];
           const fruitIndex = Math.min(level - 1, fruitTypes.length - 1);
           const newFruit = {
             ...randomSpot,
@@ -338,15 +384,16 @@ const PacmanGame = () => {
           setFruits(prev => [...prev, newFruit]);
 
           // Remove fruit after 10 seconds if not eaten
+          const fruitId = newFruit.createdAt;
           setTimeout(() => {
-            setFruits(prev => prev.filter(f => f.createdAt !== newFruit.createdAt));
+            setFruits(prev => prev.filter(f => f.createdAt !== fruitId));
           }, 10000);
         }
       }
     }, FRUIT_INTERVAL);
 
     return () => clearInterval(fruitInterval);
-  }, [gameStarted, gameActive, dots, powerPellets, fruits, level, maze]);
+  }, [gameStarted, gameActive, level]);
 
   // Release ghosts from pen one by one
   useEffect(() => {
@@ -517,7 +564,7 @@ const PacmanGame = () => {
 
     // Calculate ghost speed based on level and vulnerability
     const ghostSpeed = Math.max(200, 300 - (level - 1) * 20); // Base ghost speed
-    const vulnerableGhostSpeed = ghostSpeed * 1.5; // Vulnerable ghosts are slower
+    const vulnerableGhostSpeed = ghostSpeed * 0.6; // Vulnerable ghosts are faster (lower interval = faster)
 
     const ghostInterval = setInterval(() => {
       setGhosts(prevGhosts => {
@@ -879,6 +926,20 @@ const PacmanGame = () => {
         const eatenFruit = prevFruits.find(fruit => fruit.x === pacman.x && fruit.y === pacman.y);
         setScore(prevScore => prevScore + eatenFruit.points);
         playSound('fruitSound');
+
+        // Add floating score display
+        const scoreId = Date.now();
+        setFloatingScores(prev => [...prev, {
+          id: scoreId,
+          points: eatenFruit.points,
+          x: pacman.x,
+          y: pacman.y
+        }]);
+
+        // Remove floating score after 2 seconds
+        setTimeout(() => {
+          setFloatingScores(prev => prev.filter(s => s.id !== scoreId));
+        }, 2000);
       }
 
       return newFruits;
@@ -890,6 +951,242 @@ const PacmanGame = () => {
   useEffect(() => {
     setHighScore(prev => Math.max(prev, score));
   }, [score]);
+
+  // Helper functions for canvas drawing
+  const drawPacmanOnCanvas = (ctx) => {
+    const centerX = pacman.x * CELL_SIZE + CELL_SIZE / 2;
+    const centerY = pacman.y * CELL_SIZE + CELL_SIZE / 2;
+    const radius = CELL_SIZE / 2 - 1;
+
+    ctx.fillStyle = 'yellow';
+    ctx.strokeStyle = 'black';
+    ctx.lineWidth = 1;
+
+    if (!pacman.mouthOpen) {
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      return;
+    }
+
+    let startAngle, endAngle;
+
+    switch (pacman.direction) {
+      case 'right':
+        startAngle = 0.25;
+        endAngle = 1.75;
+        break;
+      case 'down':
+        startAngle = 0.75;
+        endAngle = 2.25;
+        break;
+      case 'left':
+        startAngle = 1.25;
+        endAngle = 2.75;
+        break;
+      case 'up':
+        startAngle = 1.75;
+        endAngle = 3.25;
+        break;
+      default:
+        startAngle = 0.25;
+        endAngle = 1.75;
+    }
+
+    startAngle = startAngle * Math.PI;
+    endAngle = endAngle * Math.PI;
+
+    ctx.beginPath();
+    ctx.arc(centerX, centerY, radius, startAngle, endAngle);
+    ctx.lineTo(centerX, centerY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  };
+
+  const drawGhostOnCanvas = (ctx, ghost) => {
+    const ghostX = ghost.x * CELL_SIZE;
+    const ghostY = ghost.y * CELL_SIZE;
+    const ghostWidth = CELL_SIZE;
+    const ghostHeight = CELL_SIZE;
+
+    // Determine ghost color based on state
+    let ghostColor = ghost.color;
+    if (ghost.eaten) {
+      ghostColor = 'transparent';
+    } else if (ghost.vulnerable) {
+      ghostColor = ghostFlashState ? 'white' : 'blue';
+    }
+
+    // Draw ghost body (not visible when eaten)
+    if (!ghost.eaten) {
+      ctx.fillStyle = ghostColor;
+      ctx.strokeStyle = ghost.vulnerable ? 'blue' : 'black';
+      ctx.lineWidth = 1;
+
+      ctx.beginPath();
+      ctx.moveTo(ghostX + 2, ghostY + ghostHeight - 2);
+
+      // Wavy bottom
+      ctx.quadraticCurveTo(ghostX + ghostWidth * 0.2, ghostY + ghostHeight + 2, ghostX + ghostWidth * 0.3, ghostY + ghostHeight - 2);
+      ctx.quadraticCurveTo(ghostX + ghostWidth * 0.4, ghostY + ghostHeight + 2, ghostX + ghostWidth * 0.5, ghostY + ghostHeight - 2);
+      ctx.quadraticCurveTo(ghostX + ghostWidth * 0.6, ghostY + ghostHeight + 2, ghostX + ghostWidth * 0.7, ghostY + ghostHeight - 2);
+      ctx.quadraticCurveTo(ghostX + ghostWidth * 0.8, ghostY + ghostHeight + 2, ghostX + ghostWidth - 2, ghostY + ghostHeight - 2);
+
+      // Right side
+      ctx.lineTo(ghostX + ghostWidth - 2, ghostY + ghostHeight * 0.5);
+      ctx.quadraticCurveTo(ghostX + ghostWidth - 2, ghostY + 2, ghostX + ghostWidth * 0.5, ghostY + 2);
+
+      // Top and left side
+      ctx.quadraticCurveTo(ghostX + 2, ghostY + 2, ghostX + 2, ghostY + ghostHeight * 0.5);
+      ctx.closePath();
+
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Draw eyes (always visible)
+    ctx.fillStyle = 'white';
+    ctx.strokeStyle = 'black';
+    ctx.lineWidth = 0.5;
+
+    // Left eye
+    ctx.beginPath();
+    ctx.arc(ghostX + ghostWidth * 0.3, ghostY + ghostHeight * 0.4, ghostWidth * 0.15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Right eye
+    ctx.beginPath();
+    ctx.arc(ghostX + ghostWidth * 0.7, ghostY + ghostHeight * 0.4, ghostWidth * 0.15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Draw pupils (looking in direction of movement)
+    ctx.fillStyle = 'blue';
+
+    const pupilOffsetX = ghost.direction === 'right' ? 2 : ghost.direction === 'left' ? -2 : 0;
+    const pupilOffsetY = ghost.direction === 'down' ? 2 : ghost.direction === 'up' ? -2 : 0;
+
+    // Left pupil
+    ctx.beginPath();
+    ctx.arc(ghostX + ghostWidth * 0.3 + pupilOffsetX, ghostY + ghostHeight * 0.4 + pupilOffsetY, ghostWidth * 0.07, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Right pupil
+    ctx.beginPath();
+    ctx.arc(ghostX + ghostWidth * 0.7 + pupilOffsetX, ghostY + ghostHeight * 0.4 + pupilOffsetY, ghostWidth * 0.07, 0, Math.PI * 2);
+    ctx.fill();
+  };
+
+  const drawFruitOnCanvas = (ctx, fruitType, x, y, size = 16) => {
+    const fruit = fruitTypes.find(f => f.type === fruitType) || fruitTypes[0];
+
+    ctx.save();
+
+    // Draw a background circle to make fruit more visible
+    ctx.fillStyle = 'rgba(40, 40, 40, 0.8)';
+    ctx.beginPath();
+    ctx.arc(x + size / 2, y + size / 2, size / 2 + 2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Use a larger font size for better visibility on small canvas
+    const fontSize = Math.max(size + 4, 20);
+    ctx.font = `${fontSize}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Segoe UI Symbol", Arial`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    // Draw emoji at the center of the cell
+    ctx.fillText(fruit.emoji, x + size / 2, y + size / 2);
+
+    ctx.restore();
+  };
+
+  // Canvas rendering effect
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    // Clear canvas
+    ctx.fillStyle = 'black';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Draw maze
+    ctx.fillStyle = 'blue';
+    ctx.strokeStyle = 'blue';
+    ctx.lineWidth = 1;
+    maze.forEach((row, y) => {
+      row.forEach((cell, x) => {
+        if (cell === 1) {
+          ctx.fillRect(x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+        }
+      });
+    });
+
+    // Draw dots
+    ctx.fillStyle = 'white';
+    dots.forEach(dot => {
+      ctx.beginPath();
+      ctx.arc(
+        dot.x * CELL_SIZE + CELL_SIZE / 2,
+        dot.y * CELL_SIZE + CELL_SIZE / 2,
+        1.5,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+    });
+
+    // Draw power pellets
+    powerPellets.forEach(pellet => {
+      ctx.beginPath();
+      ctx.arc(
+        pellet.x * CELL_SIZE + CELL_SIZE / 2,
+        pellet.y * CELL_SIZE + CELL_SIZE / 2,
+        4,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+    });
+
+    // Draw fruits
+    fruits.forEach(fruit => {
+      drawFruitOnCanvas(ctx, fruit.type, fruit.x * CELL_SIZE, fruit.y * CELL_SIZE, CELL_SIZE);
+    });
+
+    // Draw Pacman
+    drawPacmanOnCanvas(ctx);
+
+    // Draw ghosts
+    ghosts.forEach(ghost => {
+      drawGhostOnCanvas(ctx, ghost);
+    });
+
+    // Draw floating scores
+    floatingScores.forEach(score => {
+      ctx.save();
+      ctx.font = 'bold 14px Arial';
+      ctx.fillStyle = '#FFD700'; // Gold color like arcade
+      ctx.strokeStyle = '#000';
+      ctx.lineWidth = 3;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      const x = score.x * CELL_SIZE + CELL_SIZE / 2;
+      const y = score.y * CELL_SIZE + CELL_SIZE / 2;
+
+      // Draw outline for better visibility
+      ctx.strokeText(score.points.toString(), x, y);
+      ctx.fillText(score.points.toString(), x, y);
+
+      ctx.restore();
+    });
+  }, [pacman, ghosts, dots, powerPellets, fruits, maze, ghostFlashState, floatingScores]);
 
   // Reset for next level
   const resetForNextLevel = () => {
@@ -944,61 +1241,7 @@ const PacmanGame = () => {
     setGameStarted(false);
   };
 
-  // Draw pacman
-  const drawPacman = () => {
-    const centerX = pacman.x * CELL_SIZE + CELL_SIZE / 2;
-    const centerY = pacman.y * CELL_SIZE + CELL_SIZE / 2;
-    const radius = CELL_SIZE / 2 - 1;
-
-    if (!pacman.mouthOpen) {
-      return <circle cx={centerX} cy={centerY} r={radius} fill="yellow" stroke="black" strokeWidth="1" />;
-    }
-
-    let startAngle, endAngle;
-
-    switch (pacman.direction) {
-      case 'right':
-        startAngle = 0.25;
-        endAngle = 1.75;
-        break;
-      case 'down':
-        startAngle = 0.75;
-        endAngle = 2.25;
-        break;
-      case 'left':
-        startAngle = 1.25;
-        endAngle = 2.75;
-        break;
-      case 'up':
-        startAngle = 1.75;
-        endAngle = 3.25;
-        break;
-      default:
-        startAngle = 0.25;
-        endAngle = 1.75;
-    }
-
-    startAngle = startAngle * Math.PI;
-    endAngle = endAngle * Math.PI;
-
-    const largeArcFlag = Math.abs(endAngle - startAngle) > Math.PI ? 1 : 0;
-
-    const x1 = centerX + radius * Math.cos(startAngle);
-    const y1 = centerY + radius * Math.sin(startAngle);
-    const x2 = centerX + radius * Math.cos(endAngle);
-    const y2 = centerY + radius * Math.sin(endAngle);
-
-    return (
-      <path
-        d={`M${centerX},${centerY} L${x1},${y1} A${radius},${radius} 0 ${largeArcFlag},1 ${x2},${y2} Z`}
-        fill="yellow"
-        stroke="black"
-        strokeWidth="1"
-      />
-    );
-  };
-
-  // Draw a fruit icon for the UI
+  // Draw a fruit icon for the UI (SVG for display outside canvas)
   const drawFruitIcon = (fruitType, x, y, size = 16) => {
     const fruit = fruitTypes.find(f => f.type === fruitType) || fruitTypes[0];
     const halfSize = size / 2;
@@ -1096,133 +1339,12 @@ const PacmanGame = () => {
       </div>
 
       <div className="border-2 border-blue-500 relative">
-        <svg
+        <canvas
+          ref={canvasRef}
           width={GRID_WIDTH * CELL_SIZE}
           height={GRID_HEIGHT * CELL_SIZE}
           className="bg-black"
-        >
-          {/* Draw maze */}
-          {maze.map((row, y) =>
-            row.map((cell, x) =>
-              cell === 1 ? (
-                <rect
-                  key={`wall-${x}-${y}`}
-                  x={x * CELL_SIZE}
-                  y={y * CELL_SIZE}
-                  width={CELL_SIZE}
-                  height={CELL_SIZE}
-                  fill="blue"
-                  stroke="blue"
-                  strokeWidth="1"
-                />
-              ) : null
-            )
-          )}
-
-          {/* Draw dots */}
-          {dots.map((dot, index) => (
-            <circle
-              key={`dot-${index}`}
-              cx={dot.x * CELL_SIZE + CELL_SIZE / 2}
-              cy={dot.y * CELL_SIZE + CELL_SIZE / 2}
-              r={1.5}
-              fill="white"
-            />
-          ))}
-
-          {/* Draw power pellets */}
-          {powerPellets.map((pellet, index) => (
-            <circle
-              key={`pellet-${index}`}
-              cx={pellet.x * CELL_SIZE + CELL_SIZE / 2}
-              cy={pellet.y * CELL_SIZE + CELL_SIZE / 2}
-              r={4}
-              fill="white"
-            />
-          ))}
-
-          {/* Draw fruits */}
-          {fruits.map((fruit, index) => (
-            <g key={`fruit-${index}`}>
-              {drawFruitIcon(fruit.type, fruit.x * CELL_SIZE, fruit.y * CELL_SIZE, CELL_SIZE)}
-            </g>
-          ))}
-
-          {/* Draw Pacman */}
-          {drawPacman()}
-
-          {/* Draw ghosts */}
-          {ghosts.map((ghost, index) => {
-            const ghostX = ghost.x * CELL_SIZE;
-            const ghostY = ghost.y * CELL_SIZE;
-            const ghostWidth = CELL_SIZE;
-            const ghostHeight = CELL_SIZE;
-
-            // Determine ghost color based on state
-            let ghostColor = ghost.color;
-            if (ghost.eaten) {
-              ghostColor = "transparent"; // Eyes only for eaten ghosts
-            } else if (ghost.vulnerable) {
-              ghostColor = ghostFlashState ? "white" : "blue"; // Flash between blue and white
-            }
-
-            return (
-              <g key={`ghost-${index}`}>
-                {/* Ghost body (not visible when eaten) */}
-                {!ghost.eaten && (
-                  <path
-                    d={`
-                      M${ghostX + 2} ${ghostY + ghostHeight - 2}
-                      Q${ghostX + ghostWidth * 0.2} ${ghostY + ghostHeight + 2} ${ghostX + ghostWidth * 0.3} ${ghostY + ghostHeight - 2}
-                      Q${ghostX + ghostWidth * 0.4} ${ghostY + ghostHeight + 2} ${ghostX + ghostWidth * 0.5} ${ghostY + ghostHeight - 2}
-                      Q${ghostX + ghostWidth * 0.6} ${ghostY + ghostHeight + 2} ${ghostX + ghostWidth * 0.7} ${ghostY + ghostHeight - 2}
-                      Q${ghostX + ghostWidth * 0.8} ${ghostY + ghostHeight + 2} ${ghostX + ghostWidth - 2} ${ghostY + ghostHeight - 2}
-                      L${ghostX + ghostWidth - 2} ${ghostY + ghostHeight * 0.5}
-                      Q${ghostX + ghostWidth - 2} ${ghostY + 2} ${ghostX + ghostWidth * 0.5} ${ghostY + 2}
-                      Q${ghostX + 2} ${ghostY + 2} ${ghostX + 2} ${ghostY + ghostHeight * 0.5}
-                      Z
-                    `}
-                    fill={ghostColor}
-                    stroke={ghost.vulnerable ? "blue" : "black"}
-                    strokeWidth="1"
-                  />
-                )}
-
-                {/* Eyes (always visible) */}
-                <circle
-                  cx={ghostX + ghostWidth * 0.3}
-                  cy={ghostY + ghostHeight * 0.4}
-                  r={ghostWidth * 0.15}
-                  fill="white"
-                  stroke="black"
-                  strokeWidth="0.5"
-                />
-                <circle
-                  cx={ghostX + ghostWidth * 0.7}
-                  cy={ghostY + ghostHeight * 0.4}
-                  r={ghostWidth * 0.15}
-                  fill="white"
-                  stroke="black"
-                  strokeWidth="0.5"
-                />
-
-                {/* Pupils (looking in direction of movement) */}
-                <circle
-                  cx={ghostX + ghostWidth * 0.3 + (ghost.direction === 'right' ? 2 : ghost.direction === 'left' ? -2 : 0)}
-                  cy={ghostY + ghostHeight * 0.4 + (ghost.direction === 'down' ? 2 : ghost.direction === 'up' ? -2 : 0)}
-                  r={ghostWidth * 0.07}
-                  fill="blue"
-                />
-                <circle
-                  cx={ghostX + ghostWidth * 0.7 + (ghost.direction === 'right' ? 2 : ghost.direction === 'left' ? -2 : 0)}
-                  cy={ghostY + ghostHeight * 0.4 + (ghost.direction === 'down' ? 2 : ghost.direction === 'up' ? -2 : 0)}
-                  r={ghostWidth * 0.07}
-                  fill="blue"
-                />
-              </g>
-            );
-          })}
-        </svg>
+        />
       </div>
 
       {/* Lives and Fruits display */}
@@ -1241,11 +1363,14 @@ const PacmanGame = () => {
 
         <div className="flex">
           {/* Fruits collected display */}
-          {collectedFruits.map((fruitType, i) => (
-            <g key={`collected-fruit-${i}`}>
-              {drawFruitIcon(fruitType, i * 18, 0, 16)}
-            </g>
-          ))}
+          {collectedFruits.map((fruitType, i) => {
+            const fruit = fruitTypes.find(f => f.type === fruitType) || fruitTypes[0];
+            return (
+              <span key={`collected-fruit-${i}`} className="text-2xl mr-1">
+                {fruit.emoji}
+              </span>
+            );
+          })}
         </div>
       </div>
 
