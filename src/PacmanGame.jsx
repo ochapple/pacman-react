@@ -176,9 +176,11 @@ const PacmanGame = () => {
     }
   };
 
-  // Classic Pacman maze layout
+  // Original Pac-Man arcade maze layouts
   // Legend: 1=wall, 0=dot, P=power pellet, -=ghost pen gate, (space)=empty (no dot)
-  const classicMazeLayout = `
+  const arcadeMazes = {
+    // Levels 1-2: Classic maze
+    1: `
     1111111111111111111111111111
     1000000000000110000000000001
     1011110111110110111110111101
@@ -210,7 +212,120 @@ const PacmanGame = () => {
     1011111111110110111111111101
     1000000000000000000000000001
     1111111111111111111111111111
-  `;
+  `,
+    // Levels 3-5: Pin maze (more challenging)
+    3: `
+    1111111111111111111111111111
+    1000000000000110000000000001
+    1011110111110110111110111101
+    1P00000000000000000000000P01
+    1011110110111111110110111101
+    1000000110000110000110000001
+    1111110111110110111110111111
+    1111110111110110111110111111
+    1111110110000000000110111111
+    1111110110111111110110111111
+    1111110110111--1110110111111
+    1111110110          110111111
+    1111110000          000111111
+    0000000110          110000000
+    1111110000          000111111
+    1111110110          110111111
+    1111110110111111110110111111
+    1111110110000000000110111111
+    1111110110111111110110111111
+    1111110110111111110110111111
+    1000000000000110000000000001
+    1011110111110110111110111101
+    1P00110000000  000000110P01
+    1110110110111111110110110111
+    1000000110111111110110000001
+    1011111111110110111111111101
+    1000000000000000000000000001
+    1011110110111111110110111101
+    1011110110111111110110111101
+    1000000000000000000000000001
+    1111111111111111111111111111
+  `,
+    // Levels 6-9: Open maze (faster gameplay)
+    6: `
+    1111111111111111111111111111
+    1000000000000110000000000001
+    1011110111110110111110111101
+    1P11110111110110111110111P01
+    1000000000000000000000000001
+    1011110110111111110110111101
+    1000000110000110000110000001
+    1111110111110110111110111111
+    1111110111110110111110111111
+    1111110000000000000000111111
+    1111110110111111110110111111
+    1111110110111--1110110111111
+    1111110110          110111111
+    0000000000          000000000
+    1111110110          110111111
+    1111110110          110111111
+    1111110110111111110110111111
+    1111110000000000000000111111
+    1111110110111111110110111111
+    1111110110111111110110111111
+    1000000000000110000000000001
+    1011110111110110111110111101
+    1P00000000000000000000000P01
+    1110110110111111110110110111
+    1000000110000110000110000001
+    1011111111110110111111111101
+    1011111111110110111111111101
+    1000000000000000000000000001
+    1011110111110110111110111101
+    1011110111110110111110111101
+    1111111111111111111111111111
+  `,
+    // Levels 10+: Expert maze (maximum difficulty)
+    10: `
+    1111111111111111111111111111
+    1000000000000000000000000001
+    1011110110111111110110111101
+    1P11110110111111110110111P01
+    1011110110000110000110111101
+    1000000111110110111110000001
+    1011110000000000000000111101
+    1011110110111111110110111101
+    1000000110000110000110000001
+    1111110111110110111110111111
+    1111110111110110111110111111
+    1111110110000000000110111111
+    1111110110111--1110110111111
+    1111110110          110111111
+    0000000000          000000000
+    1111110110          110111111
+    1111110110111111110110111111
+    1111110000000110000000111111
+    1111110110111111110110111111
+    1111110110111111110110111111
+    1000000000000000000000000001
+    1011110111110110111110111101
+    1P11110000000000000000111P01
+    1011110110111111110110111101
+    1000000110000110000110000001
+    1111110111110110111110111111
+    1000000000000000000000000001
+    1011110110111111110110111101
+    1011110110111111110110111101
+    1000000000000110000000000001
+    1111111111111111111111111111
+  `
+  };
+
+  // Get the appropriate maze for the current level
+  const getMazeForLevel = (level) => {
+    if (level <= 2) return arcadeMazes[1];
+    if (level <= 5) return arcadeMazes[3];
+    if (level <= 9) return arcadeMazes[6];
+    return arcadeMazes[10];
+  };
+
+  const classicMazeLayout = getMazeForLevel(level);
 
   // Generate maze from layout
   useEffect(() => {
@@ -516,12 +631,45 @@ const PacmanGame = () => {
     };
   }, [gameActive, gameStarted]);
 
+  // Authentic arcade speed settings based on level
+  const getArcadeSpeed = (level) => {
+    // Pac-Man speed (ms per move)
+    let pacmanSpeed;
+    if (level === 1) pacmanSpeed = 160;
+    else if (level <= 4) pacmanSpeed = 150;
+    else if (level <= 20) pacmanSpeed = 140;
+    else pacmanSpeed = 130;
+
+    // Ghost speed (ms per move) - normal mode
+    let ghostSpeed;
+    if (level === 1) ghostSpeed = 180;
+    else if (level <= 4) pacmanSpeed = 170;
+    else if (level <= 20) ghostSpeed = 160;
+    else ghostSpeed = 150;
+
+    // Ghost speed when frightened (slower than normal)
+    const frightenedSpeed = ghostSpeed * 1.5;
+
+    // Power pellet duration decreases with level
+    let powerDuration;
+    if (level === 1) powerDuration = 6000;
+    else if (level <= 3) powerDuration = 5000;
+    else if (level <= 5) powerDuration = 4000;
+    else if (level <= 7) powerDuration = 3000;
+    else if (level <= 10) powerDuration = 2000;
+    else if (level <= 13) powerDuration = 1000;
+    else powerDuration = 0; // No power pellet effect!
+
+    return { pacmanSpeed, ghostSpeed, frightenedSpeed, powerDuration };
+  };
+
   // Pacman continuous movement
   useEffect(() => {
     if (!gameStarted || !gameActive) return;
 
-    // Calculate movement speed based on level
-    const movementSpeed = Math.max(150, 250 - (level - 1) * 15); // Gets faster with each level
+    // Get authentic arcade speeds for current level
+    const { pacmanSpeed } = getArcadeSpeed(level);
+    const movementSpeed = pacmanSpeed;
 
     const pacmanMovementInterval = setInterval(() => {
       setPacman(prev => {
@@ -562,9 +710,9 @@ const PacmanGame = () => {
   useEffect(() => {
     if (!gameStarted || !gameActive) return;
 
-    // Calculate ghost speed based on level and vulnerability
-    const ghostSpeed = Math.max(200, 300 - (level - 1) * 20); // Base ghost speed
-    const vulnerableGhostSpeed = ghostSpeed * 0.6; // Vulnerable ghosts are faster (lower interval = faster)
+    // Get authentic arcade speeds for current level
+    const { ghostSpeed, frightenedSpeed } = getArcadeSpeed(level);
+    const vulnerableGhostSpeed = frightenedSpeed; // Frightened ghosts are slower
 
     const ghostInterval = setInterval(() => {
       setGhosts(prevGhosts => {
@@ -854,32 +1002,45 @@ const PacmanGame = () => {
       if (newPellets.length < prevPellets.length) {
         // Collected a power pellet
         setScore(prevScore => prevScore + 50);
-        setGhostsVulnerable(true);
-        setGhostFlashState(false);
-        setGhostsEaten(0);
-        playSound('powerUpSound');
 
-        // Reset ghosts to normal after vulnerability period
-        setTimeout(() => {
-          // Flash during the last 3 seconds
-          const flashInterval = setInterval(() => {
-            setGhostFlashState(prev => !prev);
-          }, 250);
+        // Get arcade power pellet duration for current level
+        const { powerDuration } = getArcadeSpeed(level);
 
-          // End vulnerability after time is up
+        // Only make ghosts vulnerable if power duration > 0
+        if (powerDuration > 0) {
+          setGhostsVulnerable(true);
+          setGhostFlashState(false);
+          setGhostsEaten(0);
+          playSound('powerUpSound');
+
+          // Calculate flash duration (last 20% of power duration or 2 seconds, whichever is less)
+          const flashDuration = Math.min(powerDuration * 0.2, 2000);
+
+          // Reset ghosts to normal after vulnerability period
           setTimeout(() => {
-            setGhostsVulnerable(false);
-            setGhostFlashState(false);
-            clearInterval(flashInterval);
+            // Flash during the last portion
+            const flashInterval = setInterval(() => {
+              setGhostFlashState(prev => !prev);
+            }, 250);
 
-            // Reset eaten ghosts
-            setGhosts(prev => prev.map(ghost => ({
-              ...ghost,
-              vulnerable: false,
-              eaten: false
-            })));
-          }, 3000);
-        }, GHOST_VULNERABLE_DURATION - 3000);
+            // End vulnerability after time is up
+            setTimeout(() => {
+              setGhostsVulnerable(false);
+              setGhostFlashState(false);
+              clearInterval(flashInterval);
+
+              // Reset eaten ghosts
+              setGhosts(prev => prev.map(ghost => ({
+                ...ghost,
+                vulnerable: false,
+                eaten: false
+              })));
+            }, flashDuration);
+          }, powerDuration - flashDuration);
+        } else {
+          // No power pellet effect on high levels - just score points
+          playSound('powerUpSound');
+        }
       }
 
       return newPellets;
